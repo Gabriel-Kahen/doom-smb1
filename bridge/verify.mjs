@@ -75,13 +75,31 @@ for(let map=1;map<=9;map++){
   const before=game.status();
   assert.equal(before.map,map);
   nes.buttonDown(1,0);nes.buttonDown(1,4);
+  let lastUpdate;
   for(let i=0;i<90;i++){
+    const prior=display.updates;
     display.frame(game.frame(),game.status());
+    if(display.updates!==prior){
+      if(lastUpdate!==undefined)assert.equal(i-lastUpdate,4);
+      lastUpdate=i;
+    }
     game.key('KeyX',!!(display.pad&128));
     game.key('ArrowUp',!!(display.pad&8));
     if(Math.floor((i+1)*35/60)>Math.floor(i*35/60))game.tick();
   }
-  assert(display.updates>12);
+  assert(display.updates>=21);
+  // Hold the engine still for a complete transfer and an OAM page flip.
+  for(let i=0;i<12;i++)display.frame(game.frame(),game.status());
+  const {oam,sprites}=display.encoder;
+  assert(sprites>0&&sprites<=64);
+  assert.deepEqual(Array.from(nes.ppu.spriteMem),Array.from(oam));
+  const rowCount=new Uint8Array(24);
+  for(let i=0;i<sprites;i++){
+    const row=(oam[4*i]-31)/8;
+    assert(Number.isInteger(row)&&row>=0&&row<24);
+    assert(++rowCount[row]<=8);
+  }
+  assert(oam.slice(sprites*4).every((v,i)=>v===(i%4===0?255:0)));
   assert(new Set(nes.picture).size>=3);
   const after=game.status();
   assert(after.ammo<before.ammo);
@@ -91,5 +109,5 @@ for(let map=1;map<=9;map++){
   startRam(cpu,pack.subarray(2048*(map-1),2048*map),0x240);
   win(cpu);
   verifyCartridge(cpu);
-  console.log('E1M'+map,display.updates,'pictures, move/fire, native victory and restart, PRG/CHR unchanged');
+  console.log('E1M'+map,sprites,'sprites, move/fire, native victory and restart, PRG/CHR unchanged');
 }

@@ -81,6 +81,7 @@ footer{margin-top:30px;line-height:1.6;font-size:10px}
 <option value="quad">Doom · custom tiles</option>
 <option value="native">NES only · 16×16 adaptation</option>
 </select>
+<select id="color" aria-label="Cartridge colors"><option value="enhanced">Enhanced colors</option><option value="standard">Standard NES colors</option></select>
 <select id="map" aria-label="Map"></select>
 <select id="skill" aria-label="Difficulty"><option value="1">I'm too young to die</option><option value="2">Hey, not too rough</option><option value="3" selected>Hurt me plenty</option><option value="4">Ultra-Violence</option><option value="5">Nightmare!</option></select>
 <div class="buttons"><button class="primary" id="pause" disabled>Play</button><button id="reset">Load / restart</button></div>
@@ -108,5 +109,7 @@ footer{margin-top:30px;line-height:1.6;font-size:10px}
 <script>
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const wasm=decode('@@WASM@@'),displayROM=decode('@@ROM@@'),program=decode('@@RAM@@');
+const matcher=decode('@@MATCH@@'),swatches=decode('@@COLORS@@');
+const standard=decode('@@STANDARD@@'),palOffset=@@PALOFFSET@@;
 @@APP@@
 </script></html>

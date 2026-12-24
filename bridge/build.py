@@ -57,6 +57,10 @@ for token, value in dict(
     WASM=b64(Path("engine/engine.wasm").read_bytes()),
     ROM=b64(Path("build/display.nes").read_bytes()),
     RAM=b64(ram),
+    MATCH=b64(Path("build/match.wasm").read_bytes()),
+    COLORS=b64(Path("build/colors.bin").read_bytes()),
+    STANDARD=b64(Path("build/standard.bin").read_bytes()),
+    PALOFFSET=str(ram.index(Path("build/colors.bin").read_bytes())),
 ).items():
     html = html.replace("@@" + token + "@@", value)
 Path("build/play.html").write_text(html)

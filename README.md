@@ -4,6 +4,8 @@
 
 [Build the Episode 1 player](bridge/README.md) with a local Doom shareware 1.9 IWAD and a standalone SMB1 cartridge image. Choose between the original Doom engine running on your computer with a live emulated NES display and a [simplified 16×16 version](source/IMPORT.md) running entirely in NES CPU RAM after startup. The player uses an emulator debugger handoff. Controller-only startup and real hardware are unverified. The public repository includes no IWAD, SMB1 ROM, converted maps or private launcher.
 
+The [v0.3.0 display](bridge/README.md#display-protocol) combines the cartridge's existing background tiles and sprites. Switch between enhanced colors and the standard JSNES palette while playing. A [reproducible comparison](bridge/README.md#verification) measures how closely the emulated output matches the source game.
+
 ## Standalone target range · v0.1.0
 
 A first-person shooter for the NTSC NES. Clear three decks, destroy nine sentries and reach the exit. The renderer, game logic, active map and lookup tables run in 2 KiB of CPU RAM.

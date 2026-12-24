@@ -13,62 +13,52 @@ function cartridge(data) {
   return data;
 }
 
-// Use the existing background pattern table. Model each tile by the
-// mean luminance of its 16 two-by-two patches, in all four palettes.
-function patterns(cart) {
-  if(!cart) return null;
-  const banks=[];
-  for(const palette of colors) {
-    const bank=new Float32Array(256*16);
-    for(let i=36;i<256;i++) {
-      const base=cart.length-4096+16*i;
-      for(let y=0;y<8;y++) for(let x=0;x<8;x++) {
-        const v=((cart[base+y]>>(7-x))&1)+2*((cart[base+y+8]>>(7-x))&1);
-        const [r,g,b]=palette[v];
-        bank[i*16+(y>>1)*4+(x>>1)]+=(r*2+g*3+b)/24;
-      }
-    }
-    bank.penalty=new Float32Array(256);
-    for(let t=36;t<256;t++){
-      for(let i=0;i<16;i++){
-        const j=t*16+i;
-        if(i%4)bank.penalty[t]+=(bank[j]-bank[j-1])**2;
-        if(i>=4)bank.penalty[t]+=(bank[j]-bank[j-4])**2;
-      }
-    }
-    banks.push(bank);
+// The matcher evaluates the colors the console actually produces. The
+// host sends hardware indices only, including each sprite's flip flags.
+class CartEncoder {
+  constructor(nes,cart,enhanced) {
+    this.packet=new Uint8Array(1120);
+    const m=this.m=new WebAssembly.Instance(new WebAssembly.Module(matcher)).exports;
+    const view=(p,n)=>new Uint8Array(m.memory.buffer,p,n);
+    view(m.graphics(),8192).set(cart.subarray(-8192));
+    const profile={
+      0x0f:0x040405,0x00:0x4c4a48,0x10:0xcfc6bc,0x2d:0x79746b,
+      0x07:0x2b2622,0x0c:0x151619,0x17:0x6d513c,0x27:0xd4914b,
+      0x06:0x520e07,0x16:0xb42212,0x26:0xf34b22,0x01:0x121367,
+      0x09:0x1b4c15,0x1a:0x57a62b,0x20:0xfafafa
+    };
+    if(enhanced) for(const [index,c] of Object.entries(profile))
+      nes.ppu.palTable.curTable[index]=(c>>16)|(c&65280)|((c&255)<<16);
+    const palette=new Uint32Array(m.memory.buffer,m.swatches(),32);
+    palette.set(Array.from(enhanced?swatches:standard,x=>nes.ppu.palTable.getEntry(x)));
+    m.init(+enhanced);
+    this.frame=view(m.source(),320*200*4);
+    this.ids=view(m.tiles(),768);
+    this.attributes=view(m.attributes(),48);
+    this.oam=view(m.sprites(),256);
   }
-  return banks;
+
+  encode(frame,status) {
+    this.frame.set(frame);
+    this.sprites=this.m.render(status?.state===0&&!status.menu?168:200);
+    const out=this.packet;
+    for(let b=0;b<3;b++){
+      const pos=b*288;
+      out.set(this.ids.subarray(208*b,208*b+208),pos);
+      out.set(this.attributes.subarray(16*b,16*b+16),pos+208);
+      out.set(this.oam.subarray(48*b,48*b+48),pos+240);
+    }
+    out.set(this.ids.subarray(624),864);
+    out.set(this.oam.subarray(144),1008);
+    const n=v=>v<0?"INF":String(v).padStart(3,"0");
+    const hud=("  HP "+n(status.health)+"   AMMO "+n(status.ammo)+"   ARM "+n(status.armor)).padEnd(32);
+    for(let i=0;i<32;i++)out[(i>>4)*288+224+(i&15)]=hud[i]===" "?36:parseInt(hud[i],36);
+    return out;
+  }
 }
 
-function fit(bank,frame,x,y,target,rows) {
-  for(let i=0;i<16;i++) {
-    const sx=x*10+(i%4)*2.5, sy=(y*4+(i>>2))*rows/96;
-    let lum=0;
-    for(let v=0;v<2;v++) for(let u=0;u<2;u++) {
-      const p=4*((Math.floor(sy)+v)*320+Math.floor(sx)+u);
-      lum+=frame[p]*2+frame[p+1]*3+frame[p+2];
-    }
-    target[i]=Math.max(0,lum/15-18);
-  }
-  let err=Infinity,index=36;
-  for(let t=36;t<256;t++){
-    let e=bank.penalty[t]*0.18,bias=0;
-    for(let i=0;i<16;i++){
-      const d=bank[t*16+i]-target[i];
-      bias+=d;
-      e+=d*d;
-    }
-    e+=bias*bias/60;
-    if(e<err) {err=e; index=t;}
-  }
-  return index;
-}
-
-class Encoder {
-  constructor(cart) {
-    this.banks=patterns(cart);
-    this.target=new Float32Array(16);
+class QuadEncoder {
+  constructor() {
     this.packet=new Uint8Array(848);
     this.rgb=new Uint8Array(64*48*3);
     this.block=new Uint8Array(4);
@@ -76,7 +66,7 @@ class Encoder {
   }
   encode(frame,status) {
     // Area filter the 320x200 source to 64x48 samples before color fitting.
-    const rows=this.banks&&status?.state===0&&!status.menu?168:200;
+    const rows=200;
     const rgb=this.rgb, out=this.packet;
     for(let y=0,d=0;y<48;y++) {
       const y0=Math.floor(y*rows/48), y1=Math.floor((y+1)*rows/48);
@@ -121,13 +111,7 @@ class Encoder {
       const attr=(by>>1)*8+(bx>>1);
       out[Math.floor(attr/12)*212+192+attr%12]|=bestPal<<((by&1)*4+(bx&1)*2);
       const dst=Math.floor(by/3)*212+by%3*64+bx*2;
-      for(let i=0;i<4;i++) out[dst+(i>>1)*32+(i&1)]=this.banks?
-        fit(this.banks[bestPal],frame,bx*2+(i&1),by*2+(i>>1),this.target,rows):this.best[i];
-    }
-    if(status){
-      const n=v=>v<0?"INF":String(v).padStart(3,"0");
-      const text=("  HP "+n(status.health)+"   AMMO "+n(status.ammo)+"   ARM "+n(status.armor)).padEnd(32);
-      for(let i=0;i<32;i++) out[(i>>3)*212+204+(i&7)]=parseInt(text[i],36)>=0?parseInt(text[i],36):36;
+      for(let i=0;i<4;i++) out[dst+(i>>1)*32+(i&1)]=this.best[i];
     }
     return out;
   }
@@ -157,14 +141,17 @@ function startRam(nes, image, entry=0x200) {
 }
 
 class Terminal {
-  constructor(nes, cart, displayROM, code) {
+  constructor(nes, cart, displayROM, code, enhanced=true) {
     this.nes=nes;
-    this.encoder=new Encoder(cart);
+    this.encoder=cart?new CartEncoder(nes,cart,enhanced):new QuadEncoder();
     this.bit=0;
     this.updates=0;
     this.pad=0;
-    if(cart) startRam(nes,code);
-    else nes.loadROM(displayROM);
+    if(cart) {
+      const image=code.slice();
+      if(!enhanced) image.set(standard,palOffset);
+      startRam(nes,image);
+    } else nes.loadROM(displayROM);
     nes.ppu.clipToTvSize=false;
     const mapper=nes.mmap, read1=mapper.joy1Read.bind(mapper);
     mapper.joy1Read=()=>{
@@ -175,7 +162,7 @@ class Terminal {
     mapper.joy2Read=()=>{
       if(this.bit===0) this.encoder.encode(this.source,this.status);
       const pos=this.bit++, value=this.encoder.packet[pos>>3]>>(7-(pos&7));
-      if(this.bit===848*8) {this.bit=0;this.updates++;}
+      if(this.bit===this.encoder.packet.length*8) {this.bit=0;this.updates++;}
       return value&1;
     };
   }

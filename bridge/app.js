@@ -31,7 +31,7 @@ function selectView(direct,compare=false) {
     activeMode==='native'?
     'The NES runs a simplified 16 × 16 map in 2 KiB of RAM. Clear three sentries and reach E. Hold M to locate yourself (P) and sentries (X).':
     activeMode==='cart'?
-    'Your computer runs Doom. A 6502 program draws the incoming picture using the loaded SMB1 cartridge’s fixed tiles. Switch to Doom engine for the full-resolution view.':
+    'Your computer runs Doom. The NES draws with SMB1 background tiles and sprites. Enhanced colors use a custom emulator palette.':
     'Your computer runs Doom. The NES displays the incoming picture using custom four-color tiles at 64 × 48 effective resolution.';
 }
 function refresh(){
@@ -69,6 +69,7 @@ async function load(showBoot=false) {
   $('pause').disabled=true;
   activeMode=$('mode').value;selectedMap=+$('map').value;
   const native=activeMode==='native';
+  $('color').hidden=activeMode!=='cart';
   $('compare').disabled=$('direct').disabled=$('skill').disabled=$('extra').hidden=native;
   try {
     const cart=activeMode!=='quad'?cartridge(files.cart):null;
@@ -93,7 +94,7 @@ async function load(showBoot=false) {
       if(token!==version)return;
       engine=e;
       for(let i=0;i<16;i++) engine.tick();
-      term=new Terminal(nes,cart,displayROM,program);
+      term=new Terminal(nes,cart,displayROM,program,$('color').value==='enhanced');
     }
     for(let i=0;i<16;i++) step();
     gameTime=videoTime=0;
@@ -142,6 +143,19 @@ for(const id of ['wad','cart','pack']) $(id).onchange=async()=>{
 };
 $('reset').onclick=()=>load(true);
 $('mode').onchange=()=>load();
+$('color').onchange=()=>{
+  if(!ready||activeMode!=='cart')return;
+  // Reboot only the display. The host game keeps its exact position and time.
+  try{
+    nes=makeConsole($('video'));
+    nes.loadROM(files.cart);
+    for(let i=0;i<96;i++)nes.frame();
+    term=new Terminal(nes,files.cart,displayROM,program,$('color').value==='enhanced');
+    for(let i=0;i<16;i++)term.frame(engine.frame(),engine.status());
+    previous=metricTime=performance.now();
+    lastCount=term.updates;
+  }catch(error){fail(error);}
+};
 $('map').onchange=()=>load();
 $('skill').onchange=()=>load();
 $('pause').onclick=()=>play(!running);

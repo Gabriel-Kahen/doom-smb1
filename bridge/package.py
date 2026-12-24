@@ -14,6 +14,7 @@ with ZipFile(archive, "w", ZIP_DEFLATED) as z:
         z.write("build/" + file, file)
     for file in (
         "display.s",
+        "match.c",
         "app.js",
         "screen.html",
         "terminal.js",

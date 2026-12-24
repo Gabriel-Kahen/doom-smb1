@@ -4,7 +4,7 @@ This is an emulator experiment with two distinct places to run the game.
 
 | Mode | Game logic | What the NES does |
 |---|---|---|
-| Doom · SMB1 tiles | [PureDOOM](engine/) on the host, reading the original IWAD | A 503-byte 6502 receiver draws incoming images with the loaded cartridge's existing background tiles. |
+| Doom · SMB1 tiles | [PureDOOM](engine/) on the host, reading the original IWAD | An 856-byte 6502 receiver draws incoming images with the loaded cartridge's background tiles and sprites. |
 | Doom · custom tiles | Same host engine and IWAD | An independent NROM display cartridge uses four-color 2×2 blocks, for 64×48 effective pixels. |
 | NES only | Original 6502 raycaster on the emulated NES | Runs an independently selectable [16×16 approximation](../source/IMPORT.md) of each floor plan. No host game or picture stream. |
 
@@ -24,25 +24,48 @@ python3 bridge/build/play.pyz --wad "$WAD" --cart "$CART"
 
 The build checks pinned downloads of [JSNES 3.1.0](https://github.com/bfirsh/jsnes) and the [engine sources](engine/README.md). Pass a local npm archive with `--jsnes` if desired. The generated launcher includes the converted maps and the host engine with its source archive. **Keep that launcher and the build directory private.** Neither original input file is bundled. To use the default paths, leave the files in Downloads as `doom1.wad` and `Super Mario Bros. (Japan, USA).nes`.
 
-The launcher opens a browser and serves four specific resources on a random loopback URL. It closes the listener once the browser has read all four or 90 seconds have passed. Relaunch to reopen the page. Alternatively, open `bridge/build/play.html` locally and select the files yourself, including `bridge/build/native.bin` for the native mode. Browser execution requires WebAssembly and Web Crypto. No sound or persistent saves.
+The launcher opens a browser and serves four specific resources on a random loopback URL. It closes the listener once the browser has read all four or 90 seconds have passed. Relaunch to reopen the page. Alternatively, open `bridge/build/play.html` locally and select the files yourself, including `bridge/build/native.bin` for the native mode. Browser execution requires WebAssembly with SIMD and Web Crypto. No sound or persistent saves.
 
 ## Play
 
 Press an arrow key or X to start. Move and turn with arrows, hold Z and turn to strafe, X to fire, M for the map, P to pause. The host engine also accepts WASD, Shift to run, Space to use a door or switch, digits 1–7 to select weapons and Escape for its menu. Switch between NES output and the direct engine view, or compare them side by side, without restarting the host game. Changing mode, map or skill starts a new session.
 
+In SMB1 display mode, **Enhanced colors** uses a fixed custom RGB lookup table in JSNES to provide more shades for dark interiors. Choose **Standard NES colors** to keep the emulator's stock color table. Switching colors restarts the display while preserving the host game.
+
 In the native version, use the map to find P (player), X (three sentries) and E (gate). Clear the sentries and move into the gate to win. Enter restarts the current map. Each map is a separate RAM image. This mode uses fixed SMB1 tile indices for surfaces, the gun, sentries and lettering. The CPU RAM reservation is 2,017 bytes including a 32-byte stack allowance. Fine geometry, height changes, original actors, doors and progression are absent.
 
 ## Display protocol
 
-The 35 Hz host game is independent of the NES refresh rate. The encoder fits one of four palettes to each group of four tiles. In cartridge mode it estimates luminance in 16 patches per tile to choose a close match from existing patterns. It substitutes a text status bar for the regular HUD during play. Fine details and dark surfaces can be hard to distinguish.
+The 35 Hz host game is independent of the NES refresh rate. During play, the [host matcher](match.c) resamples the 320×168 view to 256×192, boosts local contrast and replaces the original HUD with a separate text bar. For each 16×16 region it scores four palette choices along with the best background tile for each quadrant. The score combines brightness, color and a penalty for noisy patterns. Letters and digits are reserved for the HUD.
 
-The 6502 polls controller one for input. The host observes those samples for the pad controls and also handles extended keyboard commands. An emulated custom peripheral on port two returns a byte per latch, most significant bit first. This is much faster than a frame-based controller movie. A picture takes four 212-byte packets. Each contains 192 tile IDs, 12 attribute bytes and 8 status characters. The receiver buffers one packet in zero page, waits for vertical blanking, writes the hidden nametable and flips pages after four packets. Only the emulated CPU writes the NES picture. The direct view uses a separate canvas.
+The matcher then searches the 160 worst-fitting cells for improvements using the other pattern table, four sprite palettes and both flip flags. It selects at most 64 sprites, with a limit of eight per aligned row. Both color modes use the same unchanged cartridge graphics. Thin lines, small enemies and distant pickups can still be hard to see.
+
+The 6502 polls controller one for input. The host observes those samples and handles extended keyboard commands. An emulated custom peripheral on port two returns a byte per latch, most significant bit first. This requires faster data delivery than a frame-based controller movie. In SMB1 display mode, each picture takes four packets.
+
+| Packet | Background IDs | Attributes | HUD or padding | Sprite data | Total bytes |
+|---|---:|---:|---:|---:|---:|
+| First three, each | 208 | 16 | 16 | 48 | 288 |
+| Fourth | 144 | 0 | 0 | 112 | 256 |
+
+The receiver writes the hidden nametable in stages, then transfers the completed sprite list from RAM at $0700 by DMA and flips the page. Only the emulated CPU writes the NES picture. The direct view uses a separate canvas. The custom-tile mode retains its own four 212-byte packets and background-only display.
 
 ## Verification
 
 ```sh
 node bridge/engine/check.mjs "$WAD"
 node bridge/verify.mjs "$CART" "$WAD"
+node bridge/quality.mjs "$CART" "$WAD"
+node bridge/quality.mjs "$CART" "$WAD" bridge/build/play.html standard
 ```
 
-The engine check covers rendering, movement, firing, rotation, automap and menu on E1M1 through E1M9. The integration check runs the same JSNES and engine code as the player. With the tested inputs, each map delivered 21 complete transfers in the first 90 NES frames including initialization. The test observes player movement and ammo consumption and checks all PRG and CHR bytes. It then boots a fresh cartridge, starts the native version, drives it to victory using controller inputs, restarts and compares the cartridge again. This tests the beginnings of the actual Doom maps and full runs of the reduced maps.
+The engine check covers rendering, movement, firing, rotation, automap and menu on E1M1 through E1M9. The integration check runs the same JSNES and engine code as the player. It checks movement, ammo consumption, transfer cadence, sprite limits, sprite memory and every PRG and CHR byte. It also boots a fresh cartridge, starts the native version, drives it to victory using controller inputs, restarts and compares the cartridge again. This tests the beginnings of the actual Doom maps and full runs of the reduced maps.
+
+The quality check samples five scenes on each of the nine maps using fixed movement, fire and turn inputs. Each scene stays still for 16 NES frames so the receiver can finish. The reference is the original game viewport resized with bilinear interpolation. RGB root mean square error is measured across the 45 rendered viewports, excluding the HUD, in channel values from 0 to 255. Lower is better. The test measures still images and emulated transfer cadence. It does not measure motion clarity, game latency or physical hardware.
+
+| Player | RGB error | Transfers in 720 NES frames |
+|---|---:|---:|
+| v0.2.0 | 45.22 | 179 |
+| v0.3.0 standard | 30.40 | 179 |
+| v0.3.0 enhanced | 18.91 | 179 |
+
+To check an earlier build, pass its local play.html as the third argument to quality.mjs. The reported median encoding time depends on the machine.
