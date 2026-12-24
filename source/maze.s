@@ -2,6 +2,9 @@
 .segment "HEADER"
 .byte "NES",$1a,2,1,1,0,0,0,0,0,0,0,0,0
 .import __CORE_LOAD__, __DATA_LOAD__
+.ifdef IMPORTED
+.import __DEPTH_LOAD__
+.endif
 .segment "CODE"
 reset:
   sei
@@ -25,13 +28,20 @@ reset:
   .endrepeat
   inx
   bne :-
+.ifdef IMPORTED
+  ldx #31
+: lda __DEPTH_LOAD__,x
+  sta $e0,x
+  dex
+  bpl :-
+.endif
   jmp start
 .segment "VECTORS"
 .word reset, reset, reset
 .segment "TILES"
 .incbin "tiles.bin"
 
-; Zero page. Positions use 32 world units per cell, rays use 8.8 arithmetic.
+; Zero page. Positions use 32 units per cell (16 for imports), rays use 8.8 arithmetic.
 px=0
 py=1
 angle=2
@@ -67,8 +77,15 @@ depth=38
 active=39
 hud=$28
 buffer=$40
+.ifdef IMPORTED
+.include "import.inc"
+level=$f0                ; Force absolute indexed loads. Rows 1..14 occupy $0100..$01df
+stride=16
+.else
 level=$100
 gate=55
+stride=8
+.endif
 enemy=$82
 .ifdef GLYPHS
   ; Only background bank 1, tiles $00..$24. 0-9, A-Z, blank.
@@ -109,8 +126,14 @@ enemy=$82
 .endmacro
 
 .segment "DATA"
+.ifdef IMPORTED
+.incbin "grid.bin"
+.segment "CORE"
+.include "tables.inc"
+.else
 .res 64,0
 .include "tables.inc"
+.endif
 .segment "CORE"
 start:
   lda #0
@@ -145,6 +168,39 @@ attr:
   bne clear
   dex
   bne clear
+.ifdef IMPORTED
+restart:
+  ldx #39
+  lda #0
+: sta $00,x
+  dex
+  bpl :-
+  ldx #223
+: lda $100,x
+  bpl :+
+  lda #0
+  sta $100,x
+: dex
+  cpx #255
+  bne :--
+  inc deck
+  lda #6
+  sta hp
+  lda #3
+  sta foes
+  sta level+gate
+  lda #spawnX
+  sta px
+  lda #spawnY
+  sta py
+  lda #spawnAngle
+  sta angle
+  lda #enemy
+  sta level+guard0
+  sta level+guard1
+  sta level+guard2
+  jmp prepare
+.else
 restart:
   lda #0
   sta deck
@@ -181,7 +237,7 @@ loadRow:
 : asl tmp
   lda #0
   rol
-  sta level,x
+  sta a:level,x
   inx
   txa
   and #7
@@ -196,6 +252,7 @@ loadRow:
   lda #3
   sta level+gate
   jmp prepare
+.endif
 frame:
   lda #1
   sta $4016
@@ -233,15 +290,15 @@ shoot:
   lda #5
   sta cool
   ldx target
-  lda level,x
+  lda a:level,x
   bpl move
   inc wound
-  dec level,x
-  lda level,x
+  dec a:level,x
+  lda a:level,x
   cmp #$80
   bne move
   lda #0
-  sta level,x
+  sta a:level,x
   sta seen
   dec foes
   bne move
@@ -289,6 +346,11 @@ travel:
   lda px
   sta rx+1
   jsr lookup
+.ifdef IMPORTED
+  cmp #4
+  beq exit
+  cmp #0
+.endif
   bne :+
   lda ry+1
   sta py
@@ -312,21 +374,21 @@ think:
   and #15
   bne prepare
   ldx seen
-  lda level,x
+  lda a:level,x
   bpl prepare
   jsr locate
   txa
   sec
   sbc seen
-  lda #8
+  lda #stride
   bcs :+
-  lda #$f8
+  lda #256-stride
 : sta stepy
   lda cell
-  and #7
+  and #stride-1
   sta tmp
   lda seen
-  and #7
+  and #stride-1
   cmp tmp
   beq vertical
   lda #1
@@ -337,17 +399,20 @@ think:
 vertical:
   lda cell
   eor seen
-  and #$38
+  and #(stride-1)*stride
   beq prepare
   lda stepy
   jsr chase
   jmp prepare
 exit:
+.ifndef IMPORTED
   lda deck
   cmp #3
   beq :+
   jmp next
-: lda #2
+:
+.endif
+  lda #2
   sta state
 prepare:
   ldx #20
@@ -436,17 +501,19 @@ march:
   ldx axis
   lda rx+1,x
   sec
-  sbc #13
-  and #31
+  sbc #(256/stride/2)-3
+  and #256/stride-1
   cmp #6
   bcs march
   txa
   eor #2
   tax
   lda rx+1,x
-  and #31
+  and #256/stride-1
   lsr
+.ifndef IMPORTED
   lsr
+.endif
   sta texture
   ldx tmp
   stx seen
@@ -456,10 +523,10 @@ solid:
   cmp #1
   bne found
   lda rx+1
-  and #31
+  and #256/stride-1
   clc
   adc #4
-  and #31
+  and #256/stride-1
   cmp #8
   lda #1
   adc #0
@@ -476,7 +543,14 @@ found:
   cmp #16
   bne :+
   stx target
-: lda projection,y
+:
+.ifdef IMPORTED
+  cpy #31
+  bcc :+
+  ldy #31
+:
+.endif
+  lda projection,y
   sta height
   ldx offset
   ldy #10
@@ -617,10 +691,12 @@ cross:
   ldy cool
   cpy #4
   bne :+
+.ifndef IMPORTED
   pha
   lda #5
   sta buffer-1,x
   pla
+.endif
   dex
 : .repeat 5,I
     sta buffer-5+I,x
@@ -639,9 +715,12 @@ noTool:
   beq advance
   lda column
   sec
-  sbc #12
-  cmp #8
+  sbc #16-stride/2
+  cmp #stride
   bcs advance
+.ifdef IMPORTED
+  adc #16
+.endif
   tay
 mapRow:
   lda level,y
@@ -663,13 +742,22 @@ place:
   cpy cell
   bne :+
   lda #letters+15
-: sta buffer-14,x
+:
+.ifdef IMPORTED
+  sta buffer-17,x
+.else
+  sta buffer-14,x
+.endif
   inx
   tya
   clc
-  adc #8
+  adc #stride
   tay
+.ifdef IMPORTED
+  cpy #240
+.else
   cpy #64
+.endif
   bcc mapRow
 advance:
   add16 vx,sx
@@ -710,10 +798,14 @@ paletteCheck:
   sta $2006
   lda #0
   sta $2006
+.ifdef IMPORTED
+  ldx #4
+.else
   lda deck
   asl
   asl
   tax
+.endif
   lda hurt
   beq :+
   ldx #0
@@ -779,6 +871,27 @@ locate:
   jsr lookup
   stx cell
   rts
+.ifdef IMPORTED
+lookup:
+  lda ry+1
+  and #$f0
+  beq border
+  cmp #$f0
+  beq border
+  sta tmp
+  lda rx+1
+  .repeat 4
+    lsr
+  .endrepeat
+  ora tmp
+  tax
+  lda a:level,x
+  rts
+border:
+  ldx #0
+  lda #1
+  rts
+.else
 lookup:
   lda ry+1
   and #$e0
@@ -791,8 +904,9 @@ lookup:
   .endrepeat
   ora tmp
   tax
-  lda level,x
+  lda a:level,x
   rts
+.endif
  .ifdef GLYPHS
 surfaces: .byte " IHXE"
 helmet:   .byte "  VMMV  "
@@ -842,13 +956,13 @@ chase:
   tax
   cpx cell
   beq damage
-  lda level,x
+  lda a:level,x
   beq :+
   sec
   rts
 : ldy seen
   lda level,y
-  sta level,x
+  sta a:level,x
   lda #0
   sta level,y
   stx seen
@@ -868,7 +982,16 @@ direction:
   tax
   lda sine,x
   sta vy
+.ifdef IMPORTED
+  txa
+  clc
+  adc #16
+  and #63
+  tax
+  lda sine,x
+.else
   lda sine+16,x
+.endif
   sta vx
   sta sy
   lda #0
@@ -911,11 +1034,13 @@ component:
 palette:
   .byte $06,$07,$27,$30
   .byte $0f,$00,$10,$26
+.ifndef IMPORTED
   .byte $0f,$0c,$2c,$27
   .byte $0f,$04,$24,$28
 maps:
   .byte $ff,$81,$b5,$81,$95,$a1,$81,$ff
   .byte $ff,$85,$a1,$89,$ab,$81,$a1,$ff
   .byte $ff,$a1,$8b,$81,$ad,$81,$a5,$ff
+.endif
 status: .byte "HP     FOES    DECK  "
 messages: .byte "YOU DIED","YOU WON ","TO EXIT "

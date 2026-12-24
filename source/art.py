@@ -161,11 +161,11 @@ for char, rows in font.items():
                 tiles[128 + ord(char)][p : p + 2] = [c, c]
 
 
-def write(glyphs):
+def write(glyphs, path=Path("tiles.bin")):
     bank = tiles
     if glyphs:
         bank = [[0] * 64 for _ in range(256)] + tiles[176:186] + tiles[193:219]
-    Path("tiles.bin").write_bytes(
+    path.write_bytes(
         bytes(
             sum(((v >> bit) & 1) << (7 - i) for i, v in enumerate(t[j : j + 8]))
             for t in bank
