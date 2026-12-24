@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101213">
+<title>NES 2K Raycaster</title>
+<!-- JSNES 3.1.0 · https://github.com/bfirsh/jsnes · unmodified jsnes.min.js
+@@LICENSE@@
+-->
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; --accent:#ff9c42; --edge:#393c3d }
+body {
+  margin:0; background:radial-gradient(ellipse at 50% 0%,#212425,transparent 70%),#0f1112;
+  color:#f4f1e9; min-height:100dvh; display:grid; place-items:center;
+  font:600 12px ui-monospace,monospace; user-select:none; -webkit-user-select:none;
+}
+main { container-type:inline-size; width:min(94vw, max(320px, calc(106.667dvh - 148px)), 1024px) }
+header,footer,nav,button,.pad { display:flex; align-items:center; justify-content:space-between }
+header { padding-bottom:12px }
+h1 { margin:0; font:bold clamp(14px,5.6cqw,24px)/1 Arial,sans-serif; letter-spacing:-.04em; text-transform:uppercase }
+h1::before {
+  content:""; display:inline-block; background:repeating-linear-gradient(90deg,var(--accent) 0 22%,transparent 22% 34%);
+  width:1.26em; height:.74em; transform:skewX(-19deg); margin:0 .44em 0 .16em;
+}
+nav { gap:8px }
+[hidden] { display:none }
+button,kbd { background:#272a2c; color:inherit; font:inherit; border:1px solid #46494a; border-radius:5px }
+button {
+  padding:0 11px; justify-content:center; gap:7px; height:36px; cursor:pointer;
+  touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+}
+button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+button:active,button.down { background:var(--accent); color:#121212 }
+@media (hover:hover) { button:hover { border-color:#aaa } }
+#run { color:#111; background:var(--accent); border-color:transparent; width:88px }
+#run.playing { color:inherit; background:#272a2c; border-color:#46494a }
+#run::before { content:""; border:5px solid transparent; border-left:8px solid; border-right:0 }
+#run.playing::before { width:3px; height:10px; border:solid; border-width:0 3px }
+#full { width:36px; padding:0 }
+#full::before {
+  content:""; width:12px; height:12px; border:2px solid;
+  mask:linear-gradient(black 0 0) 0 0/6px 6px space;
+}
+canvas { display:block; width:100%; image-rendering:pixelated; background:black; outline:1px solid var(--edge); cursor:pointer }
+footer { margin-top:15px; color:#c2c5c5; gap:10px; flex-wrap:wrap }
+footer span { white-space:nowrap }
+kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6px; text-align:center }
+.pad { display:none; touch-action:none; padding-top:16px }
+.dpad { display:grid; grid:repeat(3,1fr) / repeat(3,1fr); gap:2px }
+.dpad button { height:clamp(44px,13vw,62px); aspect-ratio:1; padding:0; font-size:22px }
+.actions { display:flex; align-items:center; gap:8px }
+.actions button { border-radius:50%; width:clamp(54px,15vw,75px); height:auto; aspect-ratio:1; font-size:18px; color:var(--accent) }
+.actions small { font:600 10px ui-monospace,monospace; color:#c2c5c5 }
+.actions button { flex-direction:column; gap:2px }
+.actions button.down small,.actions button.down { color:#111 }
+.actions button:first-child { margin-top:34px }
+.actions button:last-child { margin-bottom:34px }
+@media (pointer:coarse),(max-width:620px) {
+  main { width:min(94vw,max(300px,calc(106.667dvh - 282px)),760px) }
+  footer { display:none }
+  .pad { display:flex }
+  #full { display:none }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:600px) {
+  main { width:min(96vw,calc(106.667dvh - 68px)) }
+  h1 { font-size:clamp(12px,5.5cqw,21px) }
+  .pad { position:fixed; inset:auto 2vw 12px; pointer-events:none }
+  .pad button { pointer-events:auto }
+  .dpad button { height:clamp(36px,7vw,52px) }
+  .pad>button { position:absolute; bottom:0; right:0 }
+  .actions { margin-bottom:42px }
+}
+</style>
+<main>
+<header>
+  <h1>NES 2K Raycaster</h1>
+  <nav>
+    <button id="run" title="Play / pause (P)">Play</button>
+    <button id="full" aria-label="Fullscreen" title="Fullscreen"></button>
+  </nav>
+</header>
+<canvas width="256" height="240" aria-label="NES game screen. Press an arrow key to begin."></canvas>
+<footer>
+  <span><kbd>↑</kbd> <kbd>↓</kbd> Move</span>
+  <span><kbd>←</kbd> <kbd>→</kbd> Turn</span>
+  <span><kbd>X</kbd> Fire</span>
+  <span><kbd>Z</kbd> + <kbd>←</kbd> <kbd>→</kbd> Strafe</span>
+  <span><kbd>Enter</kbd> Restart</span>
+</footer>
+<div class="pad">
+  <div class="dpad">
+    <i></i><button data-key="4" aria-label="Forward">↑</button><i></i>
+    <button data-key="6" aria-label="Left">←</button><i></i><button data-key="7" aria-label="Right">→</button>
+    <i></i><button data-key="5" aria-label="Back">↓</button>
+  </div>
+  <button data-key="3" aria-label="Restart">Start</button>
+  <div class="actions"><button data-key="1" aria-label="Strafe">B<small>Strafe</small></button><button data-key="0" aria-label="Fire">A<small>Fire</small></button></div>
+</div>
+</main>
+<script>
+@@JSNES@@
+</script>
+<script>
+"use strict";
+const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d", {alpha:false});
+const screenData = ctx.createImageData(256,240), pixels = new Uint32Array(screenData.data.buffer);
+const nes = new jsnes.NES({
+  emulateSound:false,
+  onFrame(buffer) {
+    for (let i=0; i<pixels.length; i++) pixels[i] = buffer[i] | 0xff000000;
+  }
+});
+nes.loadROM(Uint8Array.from(atob("@@ROM@@"), c => c.charCodeAt(0)));
+nes.ppu.clipToTvSize=false;
+for (let i=0; i<12; i++) nes.frame();
+ctx.putImageData(screenData,0,0);
+
+const run = document.querySelector("#run"), full = document.querySelector("#full");
+const controls = [...document.querySelectorAll("[data-key]")];
+const keys = {KeyX:0, KeyZ:1, Enter:3, ArrowUp:4, ArrowDown:5, ArrowLeft:6, ArrowRight:7};
+const held = new Map(), taps = new Uint8Array(8);
+let playing=false, last=0, elapsed=0, timer;
+function play(active) {
+  playing=active;
+  run.classList.toggle("playing",active);
+  run.textContent=active ? "Pause" : "Play";
+  if (active) {
+    last=performance.now();
+    elapsed=0;
+    timer=requestAnimationFrame(tick);
+  } else {
+    cancelAnimationFrame(timer);
+    held.clear();
+    taps.fill(0);
+    for (const b of controls) b.classList.remove("down");
+  }
+}
+function press(id,key) {
+  if (!playing) play(true);
+  held.set(id,key);
+  taps[key]=6; // Catch quick taps between game input polls.
+}
+function tick(now) {
+  if (!playing) return;
+  elapsed+=Math.min(now-last,100);
+  last=now;
+  const buttons = new Set(held.values());
+  for (const b of controls) b.classList.toggle("down",buttons.has(+b.dataset.key));
+  const step=1000/60.0988;
+  while (elapsed>=step) {
+    for (let i=0; i<8; i++) {
+      if (buttons.has(i)||taps[i]) nes.buttonDown(1,i);
+      else nes.buttonUp(1,i);
+      if (taps[i]) taps[i]--;
+    }
+    nes.frame();
+    elapsed-=step;
+  }
+  ctx.putImageData(screenData,0,0);
+  timer=requestAnimationFrame(tick);
+}
+window.addEventListener("keydown",e=>{
+  if (e.metaKey||e.ctrlKey||e.altKey) return;
+  if (e.code in keys) {
+    e.preventDefault();
+    if (!e.repeat) press(e.code,keys[e.code]);
+  } else if (e.code==="KeyP"&&!e.repeat) play(!playing);
+});
+window.addEventListener("keyup",e=>held.delete(e.code));
+for (const b of controls) {
+  b.oncontextmenu=e=>e.preventDefault();
+  b.onpointerdown=e=>{
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    press(e.pointerId,+b.dataset.key);
+  };
+  b.onlostpointercapture=e=>held.delete(e.pointerId);
+}
+run.onclick=canvas.onclick=()=>play(!playing);
+if (!document.fullscreenEnabled) full.hidden=true;
+full.onclick=()=>document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+window.addEventListener("blur",()=>play(false));
+</script>
+</html>
