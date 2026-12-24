@@ -20,36 +20,40 @@ reset:
 .incbin "build/quads.chr"
 
 .ifdef CART
-; Blocks 0..2: 208 tiles, 16 attributes, 16 status bytes, 48 sprite bytes.
-; Block 3: 144 tiles and 112 sprite bytes. Only swap complete pictures.
+; Two packets per picture. The first 192 bytes go in zero page. The next
+; 192 tiles, 24 attributes and 16 HUD bytes use $0100-$01e7 below the stack.
 oam=$0700
-bits=$f0
 pad=$f1
 page=$f2
 part=$f3
-limit=$f4
-; Five bits then three. D1..D4 are clear on this custom peripheral.
-; Shifting the first group and masking the second removes open-bus D5..D7.
+
+; Each read clocks three lines on port two (D0, D3 and D4). Absolute reads
+; also leave $40 on the upper open-bus lines. Four reads shift that into $c0.
 .macro byteIn
-  sty $4016
-  lda #0
-  sta $4016
   lda $4017
-  .repeat 4
+  .repeat 3
     asl
-    ora $4017
+    eor $4017
   .endrepeat
-  asl
-  asl
-  asl
-  sta bits
-  lda $4017
-  .repeat 2
-    asl
-    ora $4017
+  eor #$c0
+.endmacro
+
+.macro tiles base
+  .local row, done
+  ldx #0
+row:
+  .repeat 32,I
+    lda base+I,x
+    sta $2007
   .endrepeat
-  and #7
-  ora bits
+  txa
+  clc
+  adc #32
+  tax
+  cpx #192
+  beq done
+  jmp row
+done:
 .endmacro
 .else
 ; 212 bytes of current display list and a few registers in zero page.
@@ -105,6 +109,10 @@ put:
   .ifdef CART
     cpx #32
     bne :-
+    ; Align the first status poll after the 96-frame JSNES handoff.
+    nop
+    nop
+    nop
     ; Hide the old game sprites until the first page flip.
     ldx #0
     stx $2003
@@ -130,118 +138,100 @@ packet:
   rol pad
   bcc :-
 .ifdef CART
-  ldx part
-  lda lengths,x
-  sta limit
   ldx #0
-  ldy #1
 : byteIn
   sta $00,x
   inx
-  cpx limit
+  cpx #192
   bne :-
-  ldx part
-  lda spriteEnd,x
-  sta limit
-  lda spriteStart,x
-  tax
+  ldx #0
+: byteIn
+  sta $100,x
+  inx
+  cpx #232
+  bne :-
+  ldy part
+  ldx spriteStart,y
 : byteIn
   sta oam,x
   inx
-  cpx limit
+  txa
+  cmp spriteEnd,y
   bne :-
 
-  ldy part
-  lda tileEnd,y
-  sta limit
+  ; Extend blanking into the unused 32-line top margin. Both halves
+  ; write the hidden page. Only the second also commits sprites and flips.
   jsr waitV
+  lda #0
+  sta $2001
   lda page
-  eor #1
-  asl
-  asl
+  eor #4
   ora addrHi,y
   sta $2006
   lda addrLo,y
   sta $2006
-  ldx #0
-row:
-  .repeat 32,I
-    lda $00+I,x
-    sta $2007
-  .endrepeat
-  txa
-  clc
-  adc #32
-  tax
-  cpx limit
-  beq :+
-  jmp row
-: .repeat 16,I
-    lda $00+I,x
-    sta $2007
-  .endrepeat
-  cpy #3
-  bne extras
-  lda #0
-  sta $2003
-  lda #>oam
-  sta $4014
-  ; Five cycles keep the seven-cycle status poll phase stable over
-  ; four NTSC video frames. Recheck cadence if the packet loop changes.
-  bit bits
-  nop
+  tiles $00
+  tiles $100
   lda page
-  eor #1
-  sta page
-  ldy #0
-  jmp scroll
-extras:
-  lda page
-  eor #1
-  asl
-  asl
+  eor #4
   ora #$23
   sta $2006
   lda attr,y
   sta $2006
-  .repeat 16,I
-    lda $d0+I
+  .repeat 24,I
+    lda $01c0+I
     sta $2007
   .endrepeat
-  cpy #2
-  beq next
   lda page
-  eor #1
-  asl
-  asl
+  eor #4
   ora #$23
   sta $2006
   lda hud,y
   sta $2006
   .repeat 16,I
-    lda $e0+I
+    lda $01d8+I
     sta $2007
   .endrepeat
-next:
-  iny
-scroll:
-  sty part
+
+  tya
+  eor #1
+  sta part
+  bne hold
+  sta $2003
+  lda #>oam
+  sta $4014
   lda page
-  ora #$10
+  eor #4
+  sta page
+  jmp scroll
+hold:
+  ; Match the time taken by DMA and the page change on the other half.
+  ldx #105
+: dex
+  bne :-
+scroll:
+  ; Resume in line 16 before dot 256. $0040/$0440 set coarse Y to 2
+  ; and fine Y to zero. The first 8x8 game tiles start at line 32.
+  ldx #3
+: dex
+  bne :-
+  lda #$10
   sta $2000
   lda #0
   sta $2005
   sta $2005
+  lda page
+  sta $2006
+  lda #$40
+  sta $2006
   lda #$1e
   sta $2001
   jmp packet
-lengths: .byte 240,240,240,144
-tileEnd: .byte 192,192,192,128
-spriteStart: .byte 0,48,96,144
-spriteEnd: .byte 48,96,144,0
-addrHi: .byte $20,$21,$22,$22
-addrLo: .byte $80,$50,$20,$f0
-attr: .byte $c8,$d8,$e8
+spriteStart: .byte 0,128
+spriteEnd: .byte 128,0
+addrHi: .byte $20,$22
+addrLo: .byte $80,$00
+attr: .byte $c8,$e0
 hud: .byte $80,$90
 .else
   ldx #0
@@ -314,7 +304,13 @@ row:
 .endif
 waitV:
   bit $2002
-: bit $2002
+: .ifdef CART
+    ; Eleven cycles per poll. Changing loop timing can put a status
+    ; read on the vblank edge and suppress a frame. See verify.mjs.
+    nop
+    nop
+  .endif
+  bit $2002
   bpl :-
   rts
 .ifndef CART

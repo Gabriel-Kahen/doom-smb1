@@ -17,7 +17,7 @@ function cartridge(data) {
 // host sends hardware indices only, including each sprite's flip flags.
 class CartEncoder {
   constructor(nes,cart,enhanced) {
-    this.packet=new Uint8Array(1120);
+    this.packet=new Uint8Array(1104);
     const m=this.m=new WebAssembly.Instance(new WebAssembly.Module(matcher)).exports;
     const view=(p,n)=>new Uint8Array(m.memory.buffer,p,n);
     view(m.graphics(),8192).set(cart.subarray(-8192));
@@ -42,17 +42,15 @@ class CartEncoder {
     this.frame.set(frame);
     this.sprites=this.m.render(status?.state===0&&!status.menu?168:200);
     const out=this.packet;
-    for(let b=0;b<3;b++){
-      const pos=b*288;
-      out.set(this.ids.subarray(208*b,208*b+208),pos);
-      out.set(this.attributes.subarray(16*b,16*b+16),pos+208);
-      out.set(this.oam.subarray(48*b,48*b+48),pos+240);
+    for(let b=0;b<2;b++){
+      const pos=b*552;
+      out.set(this.ids.subarray(384*b,384*b+384),pos);
+      out.set(this.attributes.subarray(24*b,24*b+24),pos+384);
+      out.set(this.oam.subarray(128*b,128*b+128),pos+424);
     }
-    out.set(this.ids.subarray(624),864);
-    out.set(this.oam.subarray(144),1008);
     const n=v=>v<0?"INF":String(v).padStart(3,"0");
     const hud=("  HP "+n(status.health)+"   AMMO "+n(status.ammo)+"   ARM "+n(status.armor)).padEnd(32);
-    for(let i=0;i<32;i++)out[(i>>4)*288+224+(i&15)]=hud[i]===" "?36:parseInt(hud[i],36);
+    for(let i=0;i<32;i++)out[(i>>4)*552+408+(i&15)]=hud[i]===" "?36:parseInt(hud[i],36);
     return out;
   }
 }
@@ -121,6 +119,7 @@ function makeConsole(canvas) {
   const ctx=canvas.getContext('2d',{alpha:false});
   const image=ctx.createImageData(256,240), pixels=new Uint32Array(image.data.buffer);
   const nes=new jsnes.NES({emulateSound:false,onFrame(buffer){
+    if(nes.skipPresent)return;
     for(let i=0;i<pixels.length;i++) pixels[i]=buffer[i]|0xff000000;
     ctx.putImageData(image,0,0);
   }});
@@ -143,8 +142,9 @@ function startRam(nes, image, entry=0x200) {
 class Terminal {
   constructor(nes, cart, displayROM, code, enhanced=true) {
     this.nes=nes;
+    this.cartMode=!!cart;
     this.encoder=cart?new CartEncoder(nes,cart,enhanced):new QuadEncoder();
-    this.bit=0;
+    this.clock=0;
     this.updates=0;
     this.pad=0;
     if(cart) {
@@ -159,12 +159,35 @@ class Terminal {
       this.pad=((this.pad<<1)|(value&1))&255;
       return value;
     };
+    // Cartridge mode sends bits 7/6/3, then 5/2, 4/1 and finally bit 0.
+    // The quad receiver still samples a single bit on each read.
+    const shift=cart?2:3, reads=1<<shift;
+    const lines=new Uint8Array(256*reads);
+    for(let b=0;b<256;b++){
+      if(cart){
+        lines[b*4]=(b>>3)&0x19;
+        lines[b*4+1]=(b>>2)&0x09;
+        lines[b*4+2]=(b>>1)&0x09;
+        lines[b*4+3]=b&1;
+      }else{
+        for(let i=0;i<8;i++)lines[b*8+i]=(b>>(7-i))&1;
+      }
+    }
+    const packet=this.encoder.packet;
     mapper.joy2Read=()=>{
-      if(this.bit===0) this.encoder.encode(this.source,this.status);
-      const pos=this.bit++, value=this.encoder.packet[pos>>3]>>(7-(pos&7));
-      if(this.bit===this.encoder.packet.length*8) {this.bit=0;this.updates++;}
-      return value&1;
+      if(this.clock===0)this.encoder.encode(this.source,this.status);
+      const pos=this.clock++, value=packet[pos>>shift];
+      if(this.clock===packet.length*reads){this.clock=0;this.updates++;}
+      return lines[value*reads+(pos&(reads-1))];
     };
   }
-  frame(source,status) {this.status=status;this.source=source;this.nes.frame();}
+  get needsSource(){return !this.cartMode||this.clock===0;}
+  frame(source,status) {
+    this.status=status;
+    this.source=source;
+    // The second half of a transfer scans out the same picture as the first.
+    // Always run the PPU. Only the redundant canvas upload can be skipped.
+    this.nes.skipPresent=!this.needsSource;
+    this.nes.frame();
+  }
 }

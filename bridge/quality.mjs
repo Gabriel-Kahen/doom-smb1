@@ -1,5 +1,6 @@
 // Compare emitted NES frames with the same paused game scenes on any player build.
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {runInThisContext} from 'node:vm';
 const html=readFileSync(process.argv[4] || new URL('build/play.html',import.meta.url),'utf8');
 const [emu,engineCode,terminal,app]=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
@@ -27,6 +28,8 @@ function squaredError(source,picture) {
   }
   return sum;
 }
+// Compare this digest between builds to detect any changed output pixel.
+const pictures=createHash('sha256');
 let error=0,samples=0;
 const times=[];
 for(let map=1;map<=9;map++){
@@ -38,6 +41,7 @@ for(let map=1;map<=9;map++){
     for(let i=0;i<(k?34:16);i++)game.tick();
     const frame=game.frame(),status=game.status();
     for(let i=0;i<16;i++)display.frame(frame,status);
+    pictures.update(new Uint32Array(nes.picture));
     error+=squaredError(frame,nes.picture);
     samples++;
     for(let i=0;i<3;i++){
@@ -48,5 +52,5 @@ for(let map=1;map<=9;map++){
   }
 }
 times.sort((a,b)=>a-b);
-console.log({samples,rmse:Math.sqrt(error/(samples*256*192*3)),medianMs:times[times.length>>1],
+console.log({samples,frameHash:pictures.digest("hex"),rmse:Math.sqrt(error/(samples*256*192*3)),medianMs:times[times.length>>1],
   transfers:display.updates,videoFrames:samples*16});

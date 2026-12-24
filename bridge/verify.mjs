@@ -76,18 +76,30 @@ for(let map=1;map<=9;map++){
   assert.equal(before.map,map);
   nes.buttonDown(1,0);nes.buttonDown(1,4);
   let lastUpdate;
+  let firstHalf;
   for(let i=0;i<90;i++){
     const prior=display.updates;
-    display.frame(game.frame(),game.status());
+    if(display.needsSource)display.frame(game.frame(),game.status());
+    else display.frame();
+    if(i>=6){
+      // Each picture must survive both scanouts intact, even during motion.
+      if(i%2===0){
+        assert(!nes.skipPresent);
+        firstHalf=nes.picture.slice();
+      }else{
+        assert(nes.skipPresent);
+        assert.deepEqual(nes.picture,firstHalf);
+      }
+    }
     if(display.updates!==prior){
-      if(lastUpdate!==undefined)assert.equal(i-lastUpdate,4);
+      if(lastUpdate!==undefined)assert.equal(i-lastUpdate,2);
       lastUpdate=i;
     }
     game.key('KeyX',!!(display.pad&128));
     game.key('ArrowUp',!!(display.pad&8));
     if(Math.floor((i+1)*35/60)>Math.floor(i*35/60))game.tick();
   }
-  assert(display.updates>=21);
+  assert.equal(display.updates,43);
   // Hold the engine still for a complete transfer and an OAM page flip.
   for(let i=0;i<12;i++)display.frame(game.frame(),game.status());
   const {oam,sprites}=display.encoder;

@@ -52,7 +52,9 @@ function step(){
     if(taps[i]) taps[i]--;
   }
   if(term){
-    term.frame(engine.frame(),engine.status());
+    // Only convert the indexed framebuffer when a transfer is about to start.
+    if(term.needsSource)term.frame(engine.frame(),engine.status());
+    else term.frame();
     for(let i=0;i<8;i++) engine.key(padKeys[i],!!(term.pad&(128>>i)));
   }else nes.frame();
 }
@@ -69,7 +71,7 @@ async function load(showBoot=false) {
   $('pause').disabled=true;
   activeMode=$('mode').value;selectedMap=+$('map').value;
   const native=activeMode==='native';
-  $('color').hidden=activeMode!=='cart';
+  $('color').hidden=$('rate').hidden=activeMode!=='cart';
   $('compare').disabled=$('direct').disabled=$('skill').disabled=$('extra').hidden=native;
   try {
     const cart=activeMode!=='quad'?cartridge(files.cart):null;
@@ -112,14 +114,15 @@ function loop(now) {
   if(!running) return;
   const dt=Math.max(0,Math.min(100,now-previous));
   previous=now;
+  const hz=activeMode==='cart'&&$('rate').value==='sync'?70:60.0988;
   videoTime+=dt;
   try{
-    while(videoTime>=1000/60.0988) {
+    while(videoTime>=1000/hz) {
       if(engine){
-        gameTime+=35;
-        if(gameTime>=60.0988){engine.tick();gameTime-=60.0988;}
+        gameTime+=35/hz;
+        if(gameTime>=1){engine.tick();gameTime-=1;}
       }
-      step();videoTime-=1000/60.0988;
+      step();videoTime-=1000/hz;
     }
     refresh();
     if(now-metricTime>=1000){
@@ -143,6 +146,9 @@ for(const id of ['wad','cart','pack']) $(id).onchange=async()=>{
 };
 $('reset').onclick=()=>load(true);
 $('mode').onchange=()=>load();
+$('rate').onchange=()=>{
+  if(term){metricTime=performance.now();lastCount=term.updates;}
+};
 $('color').onchange=()=>{
   if(!ready||activeMode!=='cart')return;
   // Reboot only the display. The host game keeps its exact position and time.
