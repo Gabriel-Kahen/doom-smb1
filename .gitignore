@@ -1,0 +1,7 @@
+*.o
+*.map
+*.nes
+__pycache__/
+*.bin
+tables.inc
+*.png
