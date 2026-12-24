@@ -70,6 +70,33 @@ buffer=$40
 level=$100
 gate=55
 enemy=$82
+.ifdef GLYPHS
+  ; Only background bank 1, tiles $00..$24. 0-9, A-Z, blank.
+  digits=0
+  letters=10
+  space=36
+  bank=$10
+  ceiling=space
+  ground=space
+  crosshair=1
+  impact=letters+23
+.else
+  digits=176
+  letters=193
+  space=0
+  bank=0
+  ceiling=6
+  ground=5
+  crosshair=7
+  impact=8
+.endif
+.repeat 10,I
+  .charmap 48+I,digits+I
+.endrepeat
+.repeat 26,I
+  .charmap 65+I,letters+I
+.endrepeat
+.charmap 32,space
 
 .macro add16 dst,src
   clc
@@ -98,11 +125,26 @@ start:
   sta $2006
   ldx #8
   ldy #0
-: sta $2007
+clear:
+  lda #space
+.ifdef GLYPHS
+  cpy #192
+  bcc :+
+  txa
+  and #3
+  cmp #1
+  beq attr
+  lda #space
+  bne :+
+attr:
+  lda #0
+:
+.endif
+  sta $2007
   iny
-  bne :-
+  bne clear
   dex
-  bne :-
+  bne clear
 restart:
   lda #0
   sta deck
@@ -118,6 +160,7 @@ next:
   sta py
   lda #0
   sta angle
+  sta buttons
   sta target
   sta cool
   sta wound
@@ -271,12 +314,7 @@ think:
   ldx seen
   lda level,x
   bpl prepare
-  lda px
-  sta rx+1
-  lda py
-  sta ry+1
-  jsr lookup
-  stx cell
+  jsr locate
   txa
   sec
   sbc seen
@@ -318,13 +356,13 @@ prepare:
   dex
   bpl :-
   lda hp
-  ora #$b0
+  ora #digits
   sta hud+3
   lda foes
-  ora #$b0
+  ora #digits
   sta hud+12
   lda deck
-  ora #$b0
+  ora #digits
   sta hud+20
   lda state
   bne message
@@ -344,6 +382,7 @@ message:
   cpx #8
   bne :-
 camera:
+  jsr locate
   lda #0
   sta column
   lda angle
@@ -426,6 +465,13 @@ solid:
   adc #0
 found:
   sta material
+.ifdef GLYPHS
+  stx tmp
+  tax
+  lda surfaces,x
+  sta depth
+  ldx tmp
+.endif
   lda column
   cmp #16
   bne :+
@@ -435,23 +481,31 @@ found:
   ldx offset
   ldy #10
 upper:
-  lda #6
+  lda #ceiling
   cpy height
   bcc wall
   beq wall
   bne store
 wall:
+.ifdef GLYPHS
+  lda depth
+.else
   lda material
+.endif
 store:
   sta buffer,x
   inx
   dey
   bne upper
 lower:
+.ifdef GLYPHS
+  lda depth
+.else
   lda material
+.endif
   cpy height
   bcc :+
-  lda #5
+  lda #ground
 : sta buffer,x
   inx
   iny
@@ -459,6 +513,21 @@ lower:
   bne lower
   lda material
   beq guard
+.ifdef GLYPHS
+  jmp sight
+guard:
+  ldy texture
+  lda helmet,y
+  sta buffer-12,x
+  lda visor,y
+  sta buffer-11,x
+  lda armor,y
+  sta buffer-10,x
+  sta buffer-9,x
+  lda boots,y
+  sta buffer-8,x
+  sta buffer-7,x
+.else
   cmp #3
   bcs sight
   ; Cap the metal walls with light strips and a skirting rail.
@@ -498,6 +567,7 @@ small:
   adc #80
   ldy #4
   jsr actor
+.endif
 sight:
   lda column
   cmp #16
@@ -506,10 +576,10 @@ sight:
   bne marker
   lda material
   beq :+
-  lda #7
+  lda #crosshair
   bne cross
 marker:
-  lda #8
+  lda #impact
 cross:
   sta buffer-11,x
 : lda column
@@ -518,6 +588,18 @@ cross:
   cmp #8
   bcs noTool
   tay
+.ifdef GLYPHS
+  lda stock,y
+  sta buffer-1,x
+  lda barrel,y
+  sta buffer-2,x
+  sta buffer-3,x
+  lda cool
+  cmp #5
+  bne noTool
+  lda flame,y
+  sta buffer-4,x
+.else
   lda cool
   cmp #5
   bne :+
@@ -548,8 +630,48 @@ cross:
   cpy #4
   bne noTool
   inx
+.endif
 noTool:
   stx offset
+  ; Hold Select for a live north-up map, centered over the viewport.
+  lda buttons
+  and #32
+  beq advance
+  lda column
+  sec
+  sbc #12
+  cmp #8
+  bcs advance
+  tay
+mapRow:
+  lda level,y
+  bmi red
+  beq empty
+  cmp #3
+  bcs door
+  lda #digits+8
+  bne place
+red:
+  lda #letters+23
+  bne place
+door:
+  lda #letters+4
+  bne place
+empty:
+  lda #space
+place:
+  cpy cell
+  bne :+
+  lda #letters+15
+: sta buffer-14,x
+  inx
+  tya
+  clc
+  adc #8
+  tay
+  cpy #64
+  bcc mapRow
+advance:
   add16 vx,sx
   add16 vy,sy
   inc column
@@ -631,6 +753,7 @@ writeColumn:
   eor #1
   sta front
 : lda front
+  ora #bank
   sta $2000
   lda #0
   sta $2005
@@ -648,6 +771,14 @@ blank:
 : bit $2002
   bpl :-
   rts
+locate:
+  lda px
+  sta rx+1
+  lda py
+  sta ry+1
+  jsr lookup
+  stx cell
+  rts
 lookup:
   lda ry+1
   and #$e0
@@ -662,44 +793,49 @@ lookup:
   tax
   lda level,x
   rts
+ .ifdef GLYPHS
+surfaces: .byte " IHXE"
+helmet:   .byte "  VMMV  "
+visor:    .byte " W0XX0W "
+armor:    .byte "M88XX88M"
+boots:    .byte " VV  VV "
+stock:    .byte "UHM88MHU"
+barrel:   .byte "  H00H  "
+flame:    .byte " WXMMXW "
+.else
 actor:
   stx tmp
-  sta material
-  lda height
-  cmp #8
-  bcc normal
-  txa
-  sec
-  sbc #7
-  tax
-  lda material
-: sta buffer-9,x
-  sta buffer-8,x
-  inx
-  inx
-  clc
-  adc #1
-  dey
-  bne :-
-  ldx tmp
-  rts
-normal:
+  pha
   tya
   lsr
   sta depth
-  txa
+  lda height
+  cmp #8
+  bcc :+
+  lda #7
+  sta depth
+: txa
   sec
   sbc depth
   tax
-  lda material
-: sta buffer-9,x
+  pla
+draw:
+  sta buffer-9,x
   inx
-  clc
+  pha
+  lda height
+  cmp #8
+  pla
+  bcc :+
+  sta buffer-9,x
+  inx
+: clc
   adc #1
   dey
-  bne :-
+  bne draw
   ldx tmp
   rts
+.endif
 chase:
   clc
   adc seen
@@ -781,9 +917,5 @@ maps:
   .byte $ff,$81,$b5,$81,$95,$a1,$81,$ff
   .byte $ff,$85,$a1,$89,$ab,$81,$a1,$ff
   .byte $ff,$a1,$8b,$81,$ad,$81,$a5,$ff
-.charmap 32,0
-.repeat 26,I
-  .charmap 65+I,193+I
-.endrepeat
 status: .byte "HP     FOES    DECK  "
 messages: .byte "YOU DIED","YOU WON ","TO EXIT "

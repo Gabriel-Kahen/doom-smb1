@@ -46,6 +46,7 @@ canvas { display:block; width:100%; image-rendering:pixelated; background:black;
 footer { margin-top:15px; color:#c2c5c5; gap:10px; flex-wrap:wrap }
 footer span { white-space:nowrap }
 kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6px; text-align:center }
+.center { display:grid; gap:6px }
 .pad { display:none; touch-action:none; padding-top:16px }
 .dpad { display:grid; grid:repeat(3,1fr) / repeat(3,1fr); gap:2px }
 .dpad button { height:clamp(44px,13vw,62px); aspect-ratio:1; padding:0; font-size:22px }
@@ -61,6 +62,10 @@ kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6p
   footer { display:none }
   .pad { display:flex }
   #full { display:none }
+  #edition,.center button { padding:0 6px }
+  h1 { font-size:clamp(11px,4.9cqw,19px) }
+  nav { gap:4px }
+  #run { width:74px }
 }
 @media (pointer:coarse) and (orientation:landscape) and (max-height:600px) {
   main { width:min(96vw,calc(106.667dvh - 68px)) }
@@ -68,7 +73,7 @@ kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6p
   .pad { position:fixed; inset:auto 2vw 12px; pointer-events:none }
   .pad button { pointer-events:auto }
   .dpad button { height:clamp(36px,7vw,52px) }
-  .pad>button { position:absolute; bottom:0; right:0 }
+  .center { position:absolute; bottom:0; right:0; display:flex }
   .actions { margin-bottom:42px }
 }
 </style>
@@ -76,6 +81,7 @@ kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6p
 <header>
   <h1>NES 2K Raycaster</h1>
   <nav>
+    <button id="edition" title="Switch graphics and restart">Art</button>
     <button id="run" title="Play / pause (P)">Play</button>
     <button id="full" aria-label="Fullscreen" title="Fullscreen"></button>
   </nav>
@@ -86,6 +92,7 @@ kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6p
   <span><kbd>←</kbd> <kbd>→</kbd> Turn</span>
   <span><kbd>X</kbd> Fire</span>
   <span><kbd>Z</kbd> + <kbd>←</kbd> <kbd>→</kbd> Strafe</span>
+  <span><kbd>M</kbd> Map</span>
   <span><kbd>Enter</kbd> Restart</span>
 </footer>
 <div class="pad">
@@ -94,7 +101,7 @@ kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6p
     <button data-key="6" aria-label="Left">←</button><i></i><button data-key="7" aria-label="Right">→</button>
     <i></i><button data-key="5" aria-label="Back">↓</button>
   </div>
-  <button data-key="3" aria-label="Restart">Start</button>
+  <div class="center"><button data-key="2">Map</button><button data-key="3" aria-label="Restart">Start</button></div>
   <div class="actions"><button data-key="1" aria-label="Strafe">B<small>Strafe</small></button><button data-key="0" aria-label="Fire">A<small>Fire</small></button></div>
 </div>
 </main>
@@ -105,20 +112,25 @@ kbd { display:inline-block; border-bottom-width:3px; color:white; padding:4px 6p
 "use strict";
 const canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d", {alpha:false});
 const screenData = ctx.createImageData(256,240), pixels = new Uint32Array(screenData.data.buffer);
-const nes = new jsnes.NES({
+let nes;
+const editions=["@@ROM@@","@@GLYPHS@@"];
+function boot(edition) {
+nes = new jsnes.NES({
   emulateSound:false,
   onFrame(buffer) {
     for (let i=0; i<pixels.length; i++) pixels[i] = buffer[i] | 0xff000000;
   }
 });
-nes.loadROM(Uint8Array.from(atob("@@ROM@@"), c => c.charCodeAt(0)));
+nes.loadROM(Uint8Array.from(atob(editions[edition]), c => c.charCodeAt(0)));
 nes.ppu.clipToTvSize=false;
 for (let i=0; i<12; i++) nes.frame();
 ctx.putImageData(screenData,0,0);
+}
+boot(0);
 
 const run = document.querySelector("#run"), full = document.querySelector("#full");
 const controls = [...document.querySelectorAll("[data-key]")];
-const keys = {KeyX:0, KeyZ:1, Enter:3, ArrowUp:4, ArrowDown:5, ArrowLeft:6, ArrowRight:7};
+const keys = {KeyX:0, KeyZ:1, KeyM:2, Enter:3, ArrowUp:4, ArrowDown:5, ArrowLeft:6, ArrowRight:7};
 const held = new Map(), taps = new Uint8Array(8);
 let playing=false, last=0, elapsed=0, timer;
 function play(active) {
@@ -139,7 +151,7 @@ function play(active) {
 function press(id,key) {
   if (!playing) play(true);
   held.set(id,key);
-  taps[key]=6; // Catch quick taps between game input polls.
+  taps[key]=8; // Catch quick taps between game input polls.
 }
 function tick(now) {
   if (!playing) return;
@@ -177,6 +189,13 @@ for (const b of controls) {
   };
   b.onlostpointercapture=e=>held.delete(e.pointerId);
 }
+const edition=document.querySelector("#edition");
+edition.onclick=()=>{
+  play(false);
+  const text=edition.textContent==="Art";
+  edition.textContent=text ? "Text" : "Art";
+  boot(text ? 1 : 0);
+};
 run.onclick=canvas.onclick=()=>play(!playing);
 if (!document.fullscreenEnabled) full.hidden=true;
 full.onclick=()=>document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
