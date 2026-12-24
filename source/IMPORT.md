@@ -47,3 +47,17 @@ ROM=/tmp/text.nes python3 check_import.py
 The driver reads RAM to navigate and supplies only controller inputs. It asserts victory, zero remaining enemies and successful restart. Both builds passed on all nine Episode 1 maps with the local version 1.9 shareware WAD under Nestopia 1.53.0 on Linux. Geometric fidelity and physical hardware remain unverified.
 
 The [Episode 1 player](../bridge/README.md) also uses a cartridge-specific variation of the Text build. It maps tile numbers to the already loaded background bank, displays the actual map digit, and reserves two additional bytes. The builder extracts its RAM sections locally. The intermediate layout does not contain the SMB1 graphics.
+
+## Standalone Mesen check
+
+[Mesen 2.1.1](https://github.com/SourMesen/Mesen2/releases/tag/2.1.1) includes a [headless test runner](https://github.com/SourMesen/Mesen2/blob/2.1.1/UI/Utilities/TestRunner.cs). After first-run setup, test the standalone cartridge built above from the repository root.
+
+```sh
+Mesen --testrunner --enableStdout --timeout=60 --nes.port1.type=NesController source/check_mesen.lua /tmp/art.nes
+```
+
+The test reads the raycaster's game state, finds routes to the three sentries and the exit, then drives the first controller. It checks victory and verifies that Start restores the spawn position, facing and enemy count. It never writes game memory. A successful run prints `Won and restarted` and exits with status zero.
+
+This checks the simplified game after a normal homebrew cartridge boot. It does not run SMB1, test the Pong TAS startup or exercise the host Doom display stream.
+
+On Linux, all nine private standalone builds with local cartridge graphics passed in Mesen 2.1.1. The ordinary E1M1 Art build also passed. On our test machine the Linux binary needed the system C++ runtime preloaded to avoid a startup `std::bad_cast`.
