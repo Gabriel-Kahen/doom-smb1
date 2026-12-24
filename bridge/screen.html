@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NES 2K · Episode 1</title>
+<!-- JSNES 3.1.0
+@@NOTICE@@
+-->
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:dark;--hot:#ff7a44;--ink:#eeeae2;--soft:#a9aaa9;--line:#363737}
+body{margin:0;background:#121313;color:var(--ink);font:14px Arial,sans-serif}
+main{max-width:1260px;margin:auto;padding:clamp(14px,3.5vw,48px)}
+header,.bar,.line,nav,.buttons{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:24px}
+h1{font-size:22px;letter-spacing:-.055em;margin:0;font-weight:900}
+h1:before{content:"";display:inline-block;width:32px;height:16px;transform:skew(-21deg);background:repeating-linear-gradient(to right,var(--hot) 0 8px,transparent 8px 11px);margin-right:14px}
+.tag,label small,.line,.section,footer,small,kbd{font:600 11px ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase}
+.tag,.section,small,footer{color:var(--soft)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:28px}
+.stage{min-width:0}
+#monitor{background:black;aspect-ratio:4/3;position:relative;display:grid;place-items:center;outline:1px solid var(--line);overflow:hidden}
+#monitor.compare{display:flex;aspect-ratio:8/3}
+#monitor.compare canvas{width:50%;height:auto;position:static;aspect-ratio:4/3}
+#monitor.compare:fullscreen canvas{width:50vw;height:37.5vw}
+canvas{width:100%;height:100%;image-rendering:pixelated;position:absolute;inset:0}
+#monitor:fullscreen canvas{margin:auto;width:min(100vw,133.33vh);height:min(75vw,100vh)}
+#intro{padding:10%;text-align:center;line-height:1.5;color:var(--soft)}
+#intro strong{font-size:24px;color:var(--ink)}
+.line{margin:0 0 14px}
+#state{color:#96d9a1}
+#state:before{content:'●';margin-right:7px}
+nav{margin-top:16px;justify-content:flex-start;flex-wrap:wrap;gap:6px}
+button,select,.file{background:#232525;border:1px solid #414344;color:inherit;border-radius:5px;font:600 13px Arial;cursor:pointer;padding:10px 13px;min-height:38px;white-space:nowrap}
+button:disabled,.file.off{opacity:.45;cursor:default}
+button:hover:not(:disabled),.file:hover,select:hover{border-color:#919292}
+button.active{border-color:var(--hot);color:var(--hot)}
+button.primary{background:var(--hot);border-color:var(--hot);color:#160b05;flex:1}
+#full{margin-left:auto}
+h2{font-size:26px;letter-spacing:-.04em;margin:4px 0 12px}
+aside{padding-top:1px}
+#stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin-top:16px}
+#stats>div{background:#1b1c1c;padding:13px 4px;text-align:center}
+#stats strong{font:bold 23px monospace;display:block;margin-top:4px}
+select{width:100%;margin-top:8px}
+.section{border-top:1px solid var(--line);padding-top:17px;margin:20px 0 12px}
+.buttons{margin-top:12px;gap:6px}
+#desc,#error{font-size:13px;color:#bcbcba;line-height:1.45}
+#error{color:#ff9675}
+kbd{color:#ece8df;line-height:1.9}
+.bar{color:#bcbcba;font-size:13px;margin:4px 0}
+.file{display:block;margin:6px 0;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.file input{display:none}
+footer{margin-top:30px;line-height:1.6;font-size:10px}
+@media(max-width:860px){.layout{grid-template-columns:1fr;gap:22px}.tag{display:none}aside{max-width:600px}h1{font-size:19px}}
+</style>
+<main>
+<header><h1>NES 2K RAYCASTER</h1><span class="tag">EPISODE 01 &nbsp; / &nbsp; NTSC</span></header>
+<div class="layout">
+<div class="stage">
+<div class="line"><span id="state">Waiting for files</span><span id="metric">256 × 240</span></div>
+<div id="monitor">
+<canvas id="video" width="256" height="240" hidden></canvas>
+<canvas id="source" width="320" height="200" hidden></canvas>
+<div id="intro"><strong>Load your local files</strong><br>Choose doom1.wad to start. Add the original SMB1 cartridge to use its graphics.</div>
+</div>
+<nav>
+<button id="output" class="active">NES output</button>
+<button id="direct">Doom engine</button>
+<button id="compare">Side by side</button>
+<button id="full">Full screen</button>
+</nav>
+<p id="desc"></p>
+</div>
+<aside>
+<small id="episode">E1M1</small><h2 id="name">Hangar</h2>
+<div id="stats"><div><small>Health</small><strong id="hp">–</strong></div><div><small>Ammo</small><strong id="ammo">–</strong></div><div><small id="last">Armor</small><strong id="armor">–</strong></div></div>
+<div class="section">Session</div>
+<select id="mode" aria-label="Execution mode">
+<option value="cart">Doom · SMB1 tiles</option>
+<option value="quad">Doom · custom tiles</option>
+<option value="native">NES only · 16×16 adaptation</option>
+</select>
+<select id="map" aria-label="Map"></select>
+<select id="skill" aria-label="Difficulty"><option value="1">I'm too young to die</option><option value="2">Hey, not too rough</option><option value="3" selected>Hurt me plenty</option><option value="4">Ultra-Violence</option><option value="5">Nightmare!</option></select>
+<div class="buttons"><button class="primary" id="pause" disabled>Play</button><button id="reset">Load / restart</button></div>
+<div id="error" role="alert"></div>
+<div class="section">Keyboard</div>
+<div class="bar">Move / turn <kbd>↑ ↓ ← →</kbd></div>
+<div class="bar">Fire / map <kbd>X / M</kbd></div>
+<div class="bar">Strafe <kbd>Z + ← →</kbd></div>
+<div id="extra">
+<div class="bar">Use / run <kbd>Space / Shift</kbd></div>
+<div class="bar">Weapon / menu <kbd>1–7 / Esc</kbd></div>
+</div>
+<div class="bar">Pause / resume <kbd>P</kbd></div>
+<details id="files" open><summary class="section">Local files</summary>
+<label class="file"><span id="wadName">Choose doom1.wad</span><input id="wad" type="file" accept=".wad"></label>
+<label class="file"><span id="cartName">Choose SMB1 .nes</span><input id="cart" type="file" accept=".nes"></label>
+<label class="file"><span id="packName">Choose native.bin</span><input id="pack" type="file" accept=".bin"></label>
+</details>
+</aside></div>
+<footer>Local playback · silent · no save files · JSNES 3.1.0 + PureDOOM<br>SMB1 mode uses an emulator debugger handoff. No cartridge patch or controller-only boot.</footer>
+</main>
+<script>@@JSNES@@</script>
+<script>@@ENGINE@@</script>
+<script>@@TERMINAL@@</script>
+<script>
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const wasm=decode('@@WASM@@'),displayROM=decode('@@ROM@@'),program=decode('@@RAM@@');
+@@APP@@
+</script></html>

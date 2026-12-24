@@ -1,0 +1,8 @@
+build/
+*.html
+!screen.html
+*.wasm
+*.o
+*.map
+*.wad
+*.WAD

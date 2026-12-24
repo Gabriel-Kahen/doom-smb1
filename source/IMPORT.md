@@ -45,3 +45,5 @@ ROM=/tmp/text.nes python3 check_import.py
 ```
 
 The driver reads RAM to navigate and supplies only controller inputs. It asserts victory, zero remaining enemies and successful restart. Both builds passed on all nine Episode 1 maps with the local version 1.9 shareware WAD under Nestopia 1.53.0 on Linux. Geometric fidelity and physical hardware remain unverified.
+
+The [Episode 1 player](../bridge/README.md) also uses a cartridge-specific variation of the Text build. It maps tile numbers to the already loaded background bank, displays the actual map digit, and reserves two additional bytes. The builder extracts its RAM sections locally. The intermediate layout does not contain the SMB1 graphics.

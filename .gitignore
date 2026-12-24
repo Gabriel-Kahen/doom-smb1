@@ -6,3 +6,8 @@ __pycache__/
 tables.inc
 *.png
 /play.html
+
+# Private inputs and generated cartridges
+*.[Ww][Aa][Dd]
+*.[Nn][Ee][Ss]
+*.pyz

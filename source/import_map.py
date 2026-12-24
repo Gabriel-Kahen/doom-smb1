@@ -146,9 +146,11 @@ def raster(walls, start, end, monsters):
     )
 
 
-def build(wad, name, out, glyphs=False):
+def build(wad, name, out, glyphs=False, cart=False):
     with wad.open("rb") as f:
         grid, params = raster(*read_map(f, name))
+    if cart:
+        params["mapDigit"] = int(name[-1])
     out = out.resolve()
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -158,6 +160,8 @@ def build(wad, name, out, glyphs=False):
         art.write(glyphs, root / "tiles.bin")
         flags = ["-D", "GLYPHS"] if glyphs else []
         (root / "maze.s").write_bytes((HERE / "maze.s").read_bytes())
+        if cart:
+            flags += ["-D", "NROM_TILES"]
         run(["ca65", "-D", "IMPORTED", *flags, "maze.s", "-o", "maze.o"], cwd=root, check=True)
         run(["ld65", "-C", str(HERE / "layout.cfg"), "maze.o", "-o", "map.nes"], cwd=root, check=True)
         out.write_bytes((root / "map.nes").read_bytes())
@@ -170,7 +174,10 @@ if __name__ == "__main__":
     parser.add_argument("map", type=str.upper)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--glyphs", action="store_true")
+    parser.add_argument(
+        "--cart", action="store_true", help="Use SMB1 tile indices for the private RAM pack"
+    )
     args = parser.parse_args()
     if args.out.suffix.lower() != ".nes" or args.out.resolve() == args.wad.resolve():
         parser.error("Use a separate .nes destination")
-    build(args.wad, args.map, args.out, args.glyphs)
+    build(args.wad, args.map, args.out, args.glyphs or args.cart, args.cart)

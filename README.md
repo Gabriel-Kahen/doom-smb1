@@ -1,8 +1,14 @@
 # NES 2K Raycaster
 
+## Episode 1 with a local cartridge
+
+[Build the Episode 1 player](bridge/README.md) with a local Doom shareware 1.9 IWAD and a standalone SMB1 cartridge image. Choose between the original Doom engine running on your computer with a live emulated NES display and a [simplified 16×16 version](source/IMPORT.md) running entirely in NES CPU RAM after startup. The player uses an emulator debugger handoff. Controller-only startup and real hardware are unverified. The public repository includes no IWAD, SMB1 ROM, converted maps or private launcher.
+
+## Standalone target range · v0.1.0
+
 A first-person shooter for the NTSC NES. Clear three decks, destroy nine sentries and reach the exit. The renderer, game logic, active map and lookup tables run in 2 KiB of CPU RAM.
 
-**[Download the offline player](https://github.com/Gabriel-Kahen/nes-2k-raycaster/releases/latest/download/play.html)** · [NES cartridges](https://github.com/Gabriel-Kahen/nes-2k-raycaster/releases/latest)
+**[Download the offline player](https://github.com/Gabriel-Kahen/nes-2k-raycaster/releases/download/v0.1.0/play.html)** · [NES cartridges](https://github.com/Gabriel-Kahen/nes-2k-raycaster/releases/tag/v0.1.0)
 
 Save `play.html` and open it locally. Press an arrow key or X to begin. The Art/Text button switches cartridges and starts a new game. Both are silent.
 
@@ -24,13 +30,13 @@ Save `play.html` and open it locally. Press an arrow key or X to begin. The Art/
 
 You start facing east. Hold fire for repeated shots. Each sentry takes two hits. Stay clear of its cell as it advances. You have six health points per deck. The north-up map shows **P** for player, **X** for sentries and **E** for the exit. Once all three sentries are down, walk east through the gate in the southeast corner.
 
-## How close is this to running inside SMB1?
+## Original standalone constraints
 
 [Christian Sparks' Pong demo](https://x.com/csparks1919/status/2136194787359469905) inspired the experiment. The constraint is severe because the original game cartridge supplies read-only graphics and no extra work RAM.
 
 These are standalone NROM-256 cartridges with original art. A 76-byte startup routine copies the game into RAM. After startup, the CPU runs the game from RAM and the PPU reads fixed graphics from CHR ROM. The Text build targets [the digit and alphabet order used by SMB1](https://forums.nesdev.org/viewtopic.php?t=25573) in the second pattern table, using tile indices 0–36 and an independently drawn font. It tests whether the game remains playable with that limited vocabulary.
 
-Neither build boots through SMB1. An actual controller-input handoff, the appearance with the original cartridge's graphics and physical console operation are unverified. The engine uses a flat grid, fixed-height walls and a single hitscan weapon. It contains no Doom code, levels or graphics.
+The two v0.1.0 cartridges run independently of SMB1. The newer Episode 1 player tests the original cartridge graphics separately. The engine uses a flat grid, fixed-height walls and a single hitscan weapon. It contains no Doom code, levels or graphics.
 
 ## Memory and rendering
 

@@ -94,8 +94,13 @@ enemy=$82
   space=36
   bank=$10
   ceiling=space
-  ground=space
-  crosshair=1
+  .ifdef NROM_TILES
+    ground=$af
+    crosshair=$29
+  .else
+    ground=space
+    crosshair=1
+  .endif
   impact=letters+23
 .else
   digits=176
@@ -183,7 +188,12 @@ restart:
 : dex
   cpx #255
   bne :--
+.ifdef NROM_TILES
+  lda #mapDigit
+  sta deck
+.else
   inc deck
+.endif
   lda #6
   sta hp
   lda #3
@@ -907,7 +917,18 @@ lookup:
   lda a:level,x
   rts
 .endif
- .ifdef GLYPHS
+.ifdef GLYPHS
+.ifdef NROM_TILES
+; References to existing background tiles. These are indices only.
+surfaces: .byte $24,$55,$67,$a4,$0e
+helmet:   .byte $24,$24,$30,$26,$26,$33,$24,$24
+visor:    .byte $24,$30,$25,$40,$2a,$25,$33,$24
+armor:    .byte $30,$26,$27,$a4,$a4,$27,$26,$33
+boots:    .byte $24,$24,$59,$5a,$59,$5a,$24,$24
+stock:    .byte $30,$26,$59,$27,$27,$5a,$26,$33
+barrel:   .byte $24,$24,$68,$64,$66,$67,$24,$24
+flame:    .byte $24,$29,$30,$27,$27,$33,$29,$24
+.else
 surfaces: .byte " IHXE"
 helmet:   .byte "  VMMV  "
 visor:    .byte " W0XX0W "
@@ -916,6 +937,7 @@ boots:    .byte " VV  VV "
 stock:    .byte "UHM88MHU"
 barrel:   .byte "  H00H  "
 flame:    .byte " WXMMXW "
+.endif
 .else
 actor:
   stx tmp
@@ -1033,7 +1055,11 @@ component:
 
 palette:
   .byte $06,$07,$27,$30
+.ifdef NROM_TILES
+  .byte $0f,$10,$00,$16
+.else
   .byte $0f,$00,$10,$26
+.endif
 .ifndef IMPORTED
   .byte $0f,$0c,$2c,$27
   .byte $0f,$04,$24,$28
