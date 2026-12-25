@@ -11,3 +11,10 @@ tables.inc
 *.[Ww][Aa][Dd]
 *.[Nn][Ee][Ss]
 *.pyz
+*.zip
+*.fm2
+*.mmo
+*.raw
+*.rgba
+node_modules/
+dist/

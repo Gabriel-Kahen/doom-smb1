@@ -1,4 +1,4 @@
-# Episode 1 on an emulated NES
+# Doom SMB1 · Episode 1 player
 
 This is an emulator experiment with two distinct places to run the game.
 
@@ -60,11 +60,14 @@ Only the emulated CPU writes the NES picture. The direct view uses a separate ca
 ```sh
 node bridge/engine/check.mjs "$WAD"
 node bridge/verify.mjs "$CART" "$WAD"
+node bridge/motion.mjs "$CART" "$WAD"
 node bridge/quality.mjs "$CART" "$WAD"
 node bridge/quality.mjs "$CART" "$WAD" bridge/build/play.html standard
 ```
 
 The engine check covers rendering, movement, firing, rotation, automap and menu on E1M1 through E1M9. The integration check runs the same JSNES and engine code as the player. It checks movement, ammo consumption, two-frame transfer cadence, identical scanouts within each pair during movement, sprite limits, sprite memory and every PRG and CHR byte. It also boots a fresh cartridge, starts the native version, drives it to victory using controller inputs, restarts and compares the cartridge again. This tests the beginnings of the actual Doom maps and full runs of the reduced maps.
+
+The motion check holds one picture for 2,400 emulated frames and checks for 1,200 uninterrupted transfers after warmup. It then compares 181 pictures per palette against the v0.3.0 reference for the tested cartridge. The sequence covers movement, firing, turning, automap and menus. [Browser checks](../tools/README.md) measure live canvas updates separately.
 
 The quality check samples five scenes on each of the nine maps using fixed movement, fire and turn inputs. Each scene stays still for 16 NES frames so the receiver can finish. The reference is the original game viewport resized with bilinear interpolation. RGB root mean square error is measured across the 45 rendered viewports, excluding the HUD, in channel values from 0 to 255. Lower is better. The test measures still images and emulated transfer cadence. It does not measure motion clarity, game latency or physical hardware.
 

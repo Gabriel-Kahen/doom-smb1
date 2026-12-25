@@ -16,6 +16,18 @@ Choose E1M1 through E1M9. Keep the generated cartridges local because they conta
 
 Open a cartridge in an NTSC NES emulator. Move and turn with the D-pad. Hold B and press left or right to strafe. Hold A to fire. Hold Select to see the north-up map, where P marks the player, X a sentry and E the gate. Defeat three sentries and walk into the gate. Start restarts the same map.
 
+## Build all nine maps
+
+Run from the repository root. Use a fresh ZIP filename for each build. The default uses the project’s original art. Add `--glyphs` for the font version or `--cart` to read the two graphics tables from your own standalone SMB1 cartridge.
+
+```sh
+python3 source/build_episode.py "$WAD" --out episode-art.zip
+python3 source/build_episode.py "$WAD" --glyphs --out episode-text.zip
+python3 source/build_episode.py "$WAD" --cart "$CART" --out episode-private.zip
+```
+
+Extract the ZIP and open any of E1M1.nes through E1M9.nes in Mesen. These homebrew cartridges start directly. The SMB1 program is absent. Keep the files local because they contain converted map data and, with `--cart`, your cartridge graphics.
+
 ## What changes
 
 - The importer fits the bounding box of the single-sided walls to a 14 by 14 interior and samples each cell at 64 points. It fills cells with at least 20 inside samples. It joins disconnected regions along low-cost paths that favor cells with higher coverage. Small passages may merge, disappear or move.

@@ -1,4 +1,4 @@
--- Standalone NES 2K Raycaster cartridges only. Read game state and drive port 1.
+-- Standalone Doom SMB1 cartridges only. Read game state and drive port 1.
 local function read(offset) return emu.read(offset,emu.memType.nesInternalRam) end
 local function cell() return math.floor(read(0)/16)+16*math.floor(read(1)/16) end
 local function tile(c)
